@@ -1,13 +1,50 @@
-# Wenqu AI - System Architecture
+<div align="center">
+  <img src="docs/images/logo.png" alt="Wenqu AI Logo" width="200" />
+  <h1>Wenqu AI</h1>
+  <p><strong>The Autonomous AI Sales Agent for Kenyan Small Businesses</strong></p>
+</div>
 
-This document provides a comprehensive architectural overview of **Wenqu AI**, designed specifically for your hackathon submission. It highlights the modern, AI-first approach used to build a seamless voice-shopping and checkout experience for Kenyan small businesses.
+## 🌍 Overview
 
-## High-Level Architecture Diagram
+**Wenqu AI** bridges the gap between modern conversational AI and local African commerce. Built for the modern Kenyan merchant, it equips any small business with a fully autonomous, voice-capable AI sales agent that can showcase products, "see" via the camera, answer questions, and finalize orders directly via **M-PESA**.
+
+No technical expertise required. Merchants just upload their products, and Wenqu handles the sales.
+
+---
+
+## 📸 Platform Previews
+
+### Storefront & Chat Interfaces
+<div style="display: flex; gap: 10px;">
+  <img src="docs/images/desktop-chat.png" alt="Desktop Store Interface" width="60%" />
+  <img src="docs/images/mobile-chat.png" alt="Mobile Voice Interface" width="35%" />
+</div>
+
+### Merchant Dashboard
+<img src="docs/images/dashboard.png" alt="Merchant Dashboard" width="100%" />
+
+---
+
+## ✨ Key Features
+
+- 🎙️ **Sub-Second Voice Shopping**: Powered by **Google's Gemini Multimodal Live API**, users can naturally talk to the storefront as if they were speaking to a human shopkeeper.
+- 👁️ **Wenqu Eye (Vision AI)**: Customers can turn on their camera or upload an image to ask *"Do you have this exact shoe?"* The AI "sees" the product and performs a semantic search across the store's inventory.
+- 💳 **M-PESA & Paystack Integration**: Seamless STK Push checkouts. Subaccount routing instantly splits payments between the platform (SaaS fee) and the merchant.
+- ✉️ **Automated Brevo Emails**: Transactional receipts, abandoned cart reminders, and merchant lifecycle notifications sent automatically via BullMQ background workers.
+- 📱 **Telegram Bot Storefronts**: Every store gets an automated Telegram bot interface, allowing users to query products and checkout directly from their chat app.
+- ☁️ **Robust Edge Infrastructure**: Protected and accelerated by Cloudflare CDN, with dynamic Traefik reverse-proxying.
+
+---
+
+## 🏗️ System Architecture
+
+Wenqu AI leverages a highly scalable Node.js + Next.js architecture, heavily utilizing WebSockets for real-time AI audio streaming.
 
 ```mermaid
 flowchart TB
     %% Styling
     classDef user fill:#0f172a,stroke:#334155,color:#fff,stroke-width:2px
+    classDef edge fill:#f97316,stroke:#c2410c,color:#fff,stroke-width:2px
     classDef frontend fill:#3b82f6,stroke:#1d4ed8,color:#fff,stroke-width:2px
     classDef backend fill:#10b981,stroke:#047857,color:#fff,stroke-width:2px
     classDef database fill:#f59e0b,stroke:#b45309,color:#fff,stroke-width:2px
@@ -16,6 +53,11 @@ flowchart TB
     U([Customer]):::user
     M([Merchant]):::user
     
+    subgraph Edge ["Edge & Infrastructure"]
+        CF[Cloudflare CDN / DNS]:::edge
+        TR[Traefik Reverse Proxy]:::edge
+    end
+
     subgraph Frontend ["Client Layer (Next.js / React)"]
         WebApp[Storefront Web App]:::frontend
         VoiceUI[Voice Shopping Interface]:::frontend
@@ -23,9 +65,10 @@ flowchart TB
     end
     
     subgraph Services ["External Integrations"]
-        Gemini[Google Gemini Live API]:::external
+        Gemini[Google Gemini Live & Vision API]:::external
         Paystack[Paystack API / M-PESA]:::external
         Telegram[Telegram Bot API]:::external
+        Brevo[Brevo Email API]:::external
     end
 
     subgraph Backend ["Wenqu API Core (Node.js)"]
@@ -33,81 +76,109 @@ flowchart TB
         WSBridge[WebSocket Proxy Bridge]:::backend
         ToolEngine[AI Tool Execution Engine]:::backend
         OrderService[Order & Checkout Service]:::backend
+        SubService[Subscription Billing Layer]:::backend
         BotService[Telegram Bot Service]:::backend
+        VisionService[Wenqu Eye / Vision Processor]:::backend
     end
     
-    subgraph DataLayer ["Data & Infrastructure Layer"]
+    subgraph DataLayer ["Data & Persistence Layer"]
         PG[(PostgreSQL + pgvector)]:::database
         Redis[(Redis Cache)]:::database
         Workers[BullMQ Workers]:::database
     end
 
     %% User interactions
-    U <-->|Speaks / Listens| VoiceUI
-    U <-->|Browses / Taps| WebApp
+    U <-->|Speaks/Listens/Shows| CF
+    U <-->|Browses/Taps| CF
+    M <-->|Manages Store| CF
     U <-->|Chats| Telegram
-    M <-->|Manages Store| AdminUI
-
-    %% Frontend to Backend
-    WebApp <-->|REST| Gateway
-    VoiceUI <-->|Streaming PCM Audio (WSS)| WSBridge
-    AdminUI <-->|REST| Gateway
+    
+    CF <--> TR
+    TR <--> WebApp
+    TR <--> VoiceUI
+    TR <--> AdminUI
+    TR <--> Gateway
+    TR <--> WSBridge
 
     %% Backend internals
     Gateway --> OrderService
+    Gateway --> SubService
     WSBridge <-->|Parses AI Intents| ToolEngine
+    WSBridge <-->|Image Frames| VisionService
     ToolEngine <-->|Semantic Vector Search| PG
     ToolEngine --> OrderService
     Gateway <--> Redis
     BotService <--> Gateway
     OrderService --> Workers
+    SubService --> Workers
 
     %% Backend to External
     WSBridge <-->|Multimodal WSS / BidiGenerateContent| Gemini
+    VisionService <-->|Base64 Image Payloads| Gemini
     OrderService <-->|Creates STK Push / Subaccounts| Paystack
+    SubService <-->|Recurring Billing| Paystack
     Telegram <-->|Long Polling| BotService
+    Workers -->|Transactional & Marketing Emails| Brevo
 ```
 
----
+### How the Magic Works
 
-## 🏗️ Core Components
-
-### 1. Client Layer (Frontend)
-Built with **Next.js and React**, the frontend provides dynamic interfaces for both buyers and merchants.
-- **Voice Shopping Interface (`voice-shopping.tsx`)**: The flagship feature. Uses the Web Speech API on supported mobile browsers, and gracefully falls back to streaming raw PCM audio chunks over WebSockets for desktop browsers.
-- **Merchant Dashboard**: A control center for merchants to manage inventory, customize their AI agent's behavior, and view interaction logs.
-- **Storefront Web App**: Traditional visual browsing mapped closely to the AI's state.
-
-### 2. Wenqu API Core (Backend)
-A scalable **Node.js/Express** backend orchestrating complex AI interactions and business logic.
-- **WebSocket Proxy Bridge (`voiceLive.js`)**: A low-latency, bidirectional streaming layer. It pipes raw audio and text directly between the user's browser and Google's Gemini models while securely maintaining API keys server-side.
-- **AI Tool Execution Engine**: Bridges the gap between conversational AI and strict business logic. When Gemini outputs an intent to search for products or checkout, this engine executes local functions (e.g., querying the DB or generating payment links) and feeds the results back to the AI in real-time.
-- **Order & Checkout Service**: Handles cart validation, order generation, and interfaces with the payment gateway.
-- **Telegram Bot Service**: An alternative conversational channel allowing users to query stores directly from Telegram.
-
-### 3. Data & Infrastructure Layer
-- **PostgreSQL + pgvector**: Stores business configurations, users, and product catalogs. `pgvector` enables high-performance semantic search, allowing the AI to query products by conceptual similarity rather than exact keywords.
-- **Redis & BullMQ**: Redis handles session state management and caching, while BullMQ offloads background tasks such as trial expiry checks and asynchronous notifications.
-
-### 4. External Integrations
-- **Google Gemini Multimodal Live API**: The conversational brain of the platform. Handles sub-second real-time voice-to-voice communication and intelligent tool calling.
-- **Paystack**: Facilitates seamless M-PESA checkout experiences via STK push. Supports subaccount routing to instantly split payments between the platform and the merchants.
+1. **Voice Shopping & Vision**: The browser captures PCM audio and streams it along with base64 image frames directly to our Node.js **WebSocket Proxy Bridge**.
+2. **Gemini Live Engine**: The proxy bridges the audio and vision directly into Google's Gemini API.
+3. **Tool Execution**: When Gemini detects an intent (like searching for a product it sees), it issues a tool call. Our **Tool Engine** intercepts it, translates it to a `pgvector` semantic search query in PostgreSQL, and feeds the database results back to Gemini in milliseconds.
+4. **Automated Checkout & Emails**: When the user says *"I want to buy this"*, Gemini triggers the checkout tool, creating a Paystack session and pushing an M-PESA prompt to the user's phone. BullMQ workers immediately queue Brevo email receipts and merchant notifications.
 
 ---
 
-## 🌊 Core Workflows
+## 🛠️ Tech Stack
 
-### The Voice Shopping Loop
-1. The user speaks into the microphone (e.g., *"I'm looking for a blue dress under 2000 shillings"*).
-2. The browser streams raw audio chunks via WebSocket to the **Proxy Bridge**.
-3. The Proxy Bridge forwards the `realtimeInput` audio to **Gemini**.
-4. Gemini understands the context and triggers a tool call: `searchProducts("blue dress", 2000)`.
-5. The **Tool Execution Engine** intercepts this, performs a vector search in PostgreSQL, and hands the results back to Gemini.
-6. Gemini responds conversationally (e.g., *"I found two beautiful blue dresses..."*), which is streamed back to the user as audio, while the frontend dynamically displays the visual product cards.
+- **Frontend**: Next.js 14, React, Tailwind CSS, Framer Motion
+- **Backend**: Node.js, Express, `ws` (WebSockets)
+- **Database**: PostgreSQL (with `pgvector` extension)
+- **Caching & Queues**: Redis, BullMQ
+- **AI & ML**: Google Gemini 2.0 (Multimodal Live API + Vision)
+- **Payments**: Paystack (M-PESA checkout, Subscription Tokenization & Subaccounts)
+- **Email Delivery**: Brevo API
+- **Infrastructure**: Docker, Traefik, Cloudflare
 
-### The Checkout & Payment Flow
-1. When the user says *"I'm ready to checkout"*, Gemini triggers the `showCheckoutForm` tool.
-2. The user confirms their delivery location (optionally using the browser's Geolocation API).
-3. Gemini triggers `submitOrderDetails`. The **Order Service** creates a secure payment session via **Paystack**.
-4. Gemini tells the user, *"I am redirecting you to payment now."*
-5. The user completes the M-PESA transaction on their phone, the webhook confirms the payment, and the order is finalized.
+---
+
+## 🚀 Getting Started (Local Development)
+
+### 1. Prerequisites
+- Docker & Docker Compose
+- Node.js (v18+)
+- PostgreSQL (or use the provided Docker container)
+- A Google Gemini API Key
+
+### 2. Installation
+
+Clone the repository and install dependencies:
+```bash
+git clone https://github.com/Juanabely/Zuko-Ai.git
+cd Zuko-Ai/server
+npm install
+cd ../web
+npm install
+```
+
+### 3. Environment Variables
+Create a `.env` file in both `server/` and `web/` using the `.env.example` templates. You will need your Gemini, Paystack, and Brevo API keys.
+
+### 4. Run the Application
+Use Docker Compose to spin up the database, redis, and backend services:
+```bash
+docker compose up -d
+```
+Then, start the Next.js frontend:
+```bash
+cd web
+npm run dev
+```
+
+Your local Wenqu AI instance will be running at `http://localhost:3000`!
+
+---
+<div align="center">
+  <i>Built for the future of African Commerce.</i>
+</div>
