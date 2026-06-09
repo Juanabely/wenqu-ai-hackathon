@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wenqu AI — System Architecture</title>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
+
+  :root {
+    --bg: #080b10;
+    --bg2: #0d1117;
+    --bg3: #111820;
+    --border: rgba(255,255,255,0.07);
+    --border2: rgba(255,255,255,0.12);
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --accent: #c084fc;
+    --accent2: #818cf8;
+    --teal: #2dd4bf;
+    --amber: #fbbf24;
+    --green: #34d399;
+    --red: #f87171;
+    --blue: #60a5fa;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    font-size: 14px;
+    line-height: 1.6;
+    min-height: 100vh;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(192,132,252,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(192,132,252,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .wrap { position: relative; z-index: 1; max-width: 960px; margin: 0 auto; padding: 48px 24px 80px; }
+
+  .header { margin-bottom: 64px; }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    background: rgba(192,132,252,0.1);
+    border: 1px solid rgba(192,132,252,0.2);
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--accent);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: 20px;
+  }
+
+  .badge::before {
+    content: '';
+    width: 6px; height: 6px;
+    background: var(--accent);
+    border-radius: 50%;
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(0.8); }
+  }
+
+  h1 {
+    font-size: clamp(28px, 5vw, 42px);
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    margin-bottom: 12px;
+    background: linear-gradient(135deg, #e2e8f0 0%, #c084fc 50%, #818cf8 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .subtitle {
+    color: var(--muted);
+    font-size: 15px;
+    max-width: 540px;
+    line-height: 1.7;
+  }
+
+  .meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    margin-top: 28px;
+  }
+
+  .meta-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .meta-dot { width: 6px; height: 6px; border-radius: 50%; }
+
+  .section { margin-bottom: 56px; }
+
+  .section-label {
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .section-label::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  /* Diagram card */
+  .diagram-wrapper {
+    position: relative;
+  }
+
+  .diagram-card {
+    background: var(--bg2);
+    border: 1px solid var(--border2);
+    border-radius: 16px;
+    padding: 32px 24px 24px;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .diagram-actions {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    display: flex;
+    gap: 8px;
+    z-index: 10;
+  }
+
+  .diagram-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    background: rgba(192,132,252,0.1);
+    border: 1px solid rgba(192,132,252,0.25);
+    border-radius: 8px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s;
+    font-family: 'Inter', sans-serif;
+  }
+
+  .diagram-btn:hover {
+    background: rgba(192,132,252,0.2);
+    border-color: rgba(192,132,252,0.4);
+  }
+
+  .diagram-btn svg { width: 13px; height: 13px; flex-shrink: 0; }
+
+  #diagram-scroll {
+    overflow-x: auto;
+    overflow-y: auto;
+    max-height: 520px;
+    padding-bottom: 8px;
+  }
+
+  #diagram-scroll::-webkit-scrollbar { width: 4px; height: 4px; }
+  #diagram-scroll::-webkit-scrollbar-track { background: transparent; }
+  #diagram-scroll::-webkit-scrollbar-thumb { background: rgba(192,132,252,0.3); border-radius: 2px; }
+
+  .mermaid {
+    display: flex;
+    justify-content: center;
+    min-width: 700px;
+  }
+
+  /* Edge glow tooltip */
+  .edge-tooltip {
+    position: fixed;
+    background: #1a1030;
+    border: 1px solid rgba(192,132,252,0.35);
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 12px;
+    color: var(--accent);
+    pointer-events: none;
+    z-index: 9999;
+    opacity: 0;
+    transition: opacity 0.15s;
+    white-space: nowrap;
+    box-shadow: 0 0 16px rgba(192,132,252,0.2);
+    font-family: 'Inter', sans-serif;
+  }
+
+  /* Fullscreen overlay */
+  .fullscreen-overlay {
+    position: fixed;
+    inset: 0;
+    background: #080b10;
+    z-index: 1000;
+    display: none;
+    flex-direction: column;
+  }
+
+  .fullscreen-overlay.open { display: flex; }
+
+  .fullscreen-overlay::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(192,132,252,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(192,132,252,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+  }
+
+  .fullscreen-header {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .fullscreen-title {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .fullscreen-title span {
+    font-size: 11px;
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  .close-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 14px;
+    background: rgba(248,113,113,0.1);
+    border: 1px solid rgba(248,113,113,0.25);
+    border-radius: 8px;
+    color: var(--red);
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s;
+    font-family: 'Inter', sans-serif;
+  }
+
+  .close-btn:hover { background: rgba(248,113,113,0.2); }
+
+  .fullscreen-body {
+    position: relative;
+    z-index: 1;
+    flex: 1;
+    overflow: auto;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 32px;
+  }
+
+  .fullscreen-body::-webkit-scrollbar { width: 4px; height: 4px; }
+  .fullscreen-body::-webkit-scrollbar-track { background: transparent; }
+  .fullscreen-body::-webkit-scrollbar-thumb { background: rgba(192,132,252,0.3); border-radius: 2px; }
+
+  #fullscreen-diagram { min-width: max-content; }
+
+  .zoom-controls {
+    position: absolute;
+    bottom: 24px;
+    right: 24px;
+    display: flex;
+    gap: 8px;
+    z-index: 2;
+  }
+
+  .zoom-btn {
+    width: 36px; height: 36px;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--bg2);
+    border: 1px solid var(--border2);
+    border-radius: 8px;
+    color: var(--text);
+    cursor: pointer;
+    font-size: 16px;
+    font-weight: 400;
+    transition: all 0.2s;
+    font-family: 'Inter', sans-serif;
+  }
+
+  .zoom-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  .zoom-label {
+    display: flex; align-items: center;
+    padding: 0 12px;
+    background: var(--bg2);
+    border: 1px solid var(--border2);
+    border-radius: 8px;
+    color: var(--muted);
+    font-size: 11px;
+    min-width: 52px;
+    justify-content: center;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  /* Component grid */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+
+  .card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    transition: border-color 0.2s;
+  }
+
+  .card:hover { border-color: var(--border2); }
+
+  .card-header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .card-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .card-title { font-size: 13px; font-weight: 500; color: var(--text); }
+  .card-body { font-size: 12px; color: var(--muted); line-height: 1.6; }
+
+  .flows { display: flex; flex-direction: column; gap: 16px; }
+
+  .flow {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px 24px;
+  }
+
+  .flow-title { font-size: 13px; font-weight: 500; margin-bottom: 12px; color: var(--text); }
+
+  .flow-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
+  .step {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    white-space: nowrap;
+  }
+
+  .arrow-sep { color: var(--muted); font-size: 12px; flex-shrink: 0; }
+
+  .tech-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+
+  .tech-item {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .tech-name { font-size: 12px; font-weight: 500; color: var(--text); font-family: 'JetBrains Mono', monospace; }
+  .tech-role { font-size: 11px; color: var(--muted); }
+
+  .tag {
+    display: inline-block;
+    font-size: 10px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-weight: 500;
+    margin-top: 4px;
+    width: fit-content;
+  }
+
+  .footer {
+    margin-top: 64px;
+    padding-top: 24px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .live-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    background: rgba(52,211,153,0.08);
+    border: 1px solid rgba(52,211,153,0.2);
+    border-radius: 20px;
+    color: var(--green);
+    font-size: 11px;
+    font-weight: 500;
+  }
+
+  .live-badge::before {
+    content: '';
+    width: 5px; height: 5px;
+    background: var(--green);
+    border-radius: 50%;
+    animation: pulse 1.5s infinite;
+  }
+
+  /* Mermaid edge glow on hover */
+  .mermaid svg .edgePath path,
+  #fullscreen-diagram svg .edgePath path {
+    transition: stroke 0.2s, stroke-width 0.2s, filter 0.2s;
+    cursor: pointer;
+  }
+
+  .mermaid svg .edgePath path:hover,
+  #fullscreen-diagram svg .edgePath path:hover {
+    stroke: #c084fc !important;
+    stroke-width: 2.5px !important;
+    filter: drop-shadow(0 0 6px rgba(192,132,252,0.7));
+  }
+</style>
+</head>
+<body>
+
+<div class="edge-tooltip" id="edge-tooltip"></div>
+
+<!-- Fullscreen overlay -->
+<div class="fullscreen-overlay" id="fullscreen-overlay">
+  <div class="fullscreen-header">
+    <div class="fullscreen-title">
+      Wenqu AI — System Architecture
+      <span>Use scroll / pinch to navigate · hover edges to see flow labels</span>
+    </div>
+    <button class="close-btn" onclick="closeFullscreen()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      Close
+    </button>
+  </div>
+  <div class="fullscreen-body" id="fullscreen-body">
+    <div id="fullscreen-diagram"></div>
+  </div>
+  <div class="zoom-controls">
+    <button class="zoom-btn" onclick="zoom(-0.15)">−</button>
+    <div class="zoom-label" id="zoom-label">100%</div>
+    <button class="zoom-btn" onclick="zoom(0.15)">+</button>
+    <button class="zoom-btn" onclick="resetZoom()" title="Reset zoom" style="font-size:12px">↺</button>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <div class="header">
+    <div class="badge">System Architecture · v2.0</div>
+    <h1>Wenqu AI</h1>
+    <p class="subtitle">Voice-first AI commerce platform for African SMEs. Built on Google Cloud, Gemini Live, and M-PESA — serving Nairobi businesses through voice, vision, and WhatsApp.</p>
+    <div class="meta-row">
+      <div class="meta-item"><div class="meta-dot" style="background:#34d399"></div>Live at app.wenqu.store</div>
+      <div class="meta-item"><div class="meta-dot" style="background:#c084fc"></div>Gemini 3.1 Flash Live API</div>
+      <div class="meta-item"><div class="meta-dot" style="background:#60a5fa"></div>HostKey VPS · Docker · Traefik v3</div>
+      <div class="meta-item"><div class="meta-dot" style="background:#fbbf24"></div>Paystack M-PESA</div>
+    </div>
+  </div>
+
+  <!-- Diagram -->
+  <div class="section">
+    <div class="section-label">Architecture diagram</div>
+    <div class="diagram-wrapper">
+      <div class="diagram-card">
+        <div class="diagram-actions">
+          <button class="diagram-btn" onclick="openFullscreen()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 00-2 2v3m18 0V5a2 2 0 00-2-2h-3m0 18h3a2 2 0 002-2v-3M3 16v3a2 2 0 002 2h3"/></svg>
+            Full screen
+          </button>
+        </div>
+        <div id="diagram-scroll">
+          <div class="mermaid" id="inline-diagram">
+flowchart TB
+  classDef user fill:#1e293b,stroke:#475569,color:#e2e8f0,stroke-width:1.5px
+  classDef edge fill:#1c1730,stroke:#7c3aed,color:#c4b5fd,stroke-width:1.5px
+  classDef frontend fill:#0f2744,stroke:#1d4ed8,color:#93c5fd,stroke-width:1.5px
+  classDef backend fill:#0f2d24,stroke:#047857,color:#6ee7b7,stroke-width:1.5px
+  classDef database fill:#2d1f0a,stroke:#b45309,color:#fcd34d,stroke-width:1.5px
+  classDef external fill:#1e1040,stroke:#6d28d9,color:#d8b4fe,stroke-width:1.5px
+
+  U([👤 Customer]):::user
+  M([🏪 Merchant]):::user
+
+  subgraph Edge ["⚡ Edge & Infrastructure"]
+    CF[Cloudflare CDN / DNS]:::edge
+    TR[Traefik v3 Reverse Proxy]:::edge
+  end
+
+  subgraph Frontend ["🖥️ Client Layer — Next.js 15"]
+    WebApp[Storefront Web App]:::frontend
+    VoiceUI[Voice Shopping Interface]:::frontend
+    AdminUI[Merchant Dashboard]:::frontend
+  end
+
+  subgraph Backend ["⚙️ Wenqu API Core — Node.js / Express"]
+    Gateway[REST API Gateway]:::backend
+    WSBridge[WebSocket Proxy Bridge]:::backend
+    ToolEngine[AI Tool Execution Engine]:::backend
+    OrderService[Order & Checkout Service]:::backend
+    SubService[Subscription Billing Layer]:::backend
+    BotService[Telegram 2FA Service]:::backend
+    VisionService[Wenqu Eye · Vision Processor]:::backend
+  end
+
+  subgraph Services ["🔌 External Integrations"]
+    Gemini[Google Gemini Live & Vision API]:::external
+    Paystack[Paystack · M-PESA]:::external
+    Telegram[Telegram Bot API]:::external
+    WA[WhatsApp Business API]:::external
+    Brevo[Brevo Email API]:::external
+  end
+
+  subgraph DataLayer ["🗄️ Data & Persistence"]
+    PG[(PostgreSQL + pgvector)]:::database
+    Redis[(Redis Cache)]:::database
+    Workers[BullMQ Workers]:::database
+  end
+
+  U <-->|Voice · Browse · Vision| CF
+  M <-->|Manage store| CF
+  CF <--> TR
+  TR <--> WebApp
+  TR <--> VoiceUI
+  TR <--> AdminUI
+  TR <--> Gateway
+  TR <--> WSBridge
+
+  Gateway --> OrderService
+  Gateway --> SubService
+  WSBridge <-->|Audio PCM streaming| ToolEngine
+  WSBridge <-->|Image frames| VisionService
+  ToolEngine <-->|Vector similarity search| PG
+  ToolEngine --> OrderService
+  Gateway <--> Redis
+  BotService <--> Gateway
+  OrderService --> Workers
+  SubService --> Workers
+
+  WSBridge <-->|BidiGenerateContent WSS| Gemini
+  VisionService <-->|Base64 image payloads| Gemini
+  OrderService <-->|STK push · subaccounts| Paystack
+  SubService <-->|Recurring billing| Paystack
+  Workers -->|Order & payment alerts| WA
+  Workers -->|Transactional emails| Brevo
+  Telegram <-->|2FA verification| BotService
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Components -->
+  <div class="section">
+    <div class="section-label">Core components</div>
+    <div class="grid">
+      <div class="card"><div class="card-header"><div class="card-dot" style="background:#60a5fa"></div><div class="card-title">Voice Shopping Interface</div></div><div class="card-body">Animated orb UI with Framer Motion. Web Speech API for real-time transcription, Gemini 3.1 Flash Live for natural voice responses. Full state machine — listening, speaking, form_active, payment_pending, completed.</div></div>
+      <div class="card"><div class="card-header"><div class="card-dot" style="background:#c084fc"></div><div class="card-title">WebSocket Proxy Bridge</div></div><div class="card-body">Thin bidirectional bridge between browser and Gemini Live API. Keeps API keys server-side. Handles PCM audio streaming, function call interception, and SSE product card events in parallel.</div></div>
+      <div class="card"><div class="card-header"><div class="card-dot" style="background:#2dd4bf"></div><div class="card-title">AI Tool Execution Engine</div></div><div class="card-body">Intercepts Gemini function calls — searchProducts, addToCart, showCheckout, requestPaymentDetails, getOrderStatus. Executes against pgvector RAG and returns structured results back to Gemini mid-conversation.</div></div>
+      <div class="card"><div class="card-header"><div class="card-dot" style="background:#c084fc"></div><div class="card-title">Wenqu Eye · Vision Processor</div></div><div class="card-body">AI-gated image analysis via Gemini Vision. Businesses choose a use case (skin, hair, phone damage, clothing). Access gated by AI eligibility check. 10 free scans on trial, unlimited on Mid/Smart tier.</div></div>
+      <div class="card"><div class="card-header"><div class="card-dot" style="background:#fbbf24"></div><div class="card-title">RAG Pipeline</div></div><div class="card-body">Products chunked and embedded via text-embedding-004. Stored in pgvector on PostgreSQL. BullMQ handles async embedding jobs. Semantic cosine similarity search — customers find products by description, not exact keyword.</div></div>
+      <div class="card"><div class="card-header"><div class="card-dot" style="background:#34d399"></div><div class="card-title">Order & Checkout Service</div></div><div class="card-body">Full voice-owned checkout — M-PESA STK push via Paystack subaccounts. Each merchant gets a subaccount for automatic payment splits. Polling confirms payment without page redirect.</div></div>
+      <div class="card"><div class="card-header"><div class="card-dot" style="background:#818cf8"></div><div class="card-title">Subscription Billing Layer</div></div><div class="card-body">14-day free trial on Mid tier. Three tiers: Starter (free), Mid (KES 2,500/mo), Smart (KES 3,500/mo). Paystack recurring billing to master account. BullMQ handles trial expiry and downgrade jobs.</div></div>
+      <div class="card"><div class="card-header"><div class="card-dot" style="background:#f87171"></div><div class="card-title">Superadmin Panel</div></div><div class="card-body">Protected at /superadmin — 404 for all other users. MRR dashboard, businesses table, pricing management, discount codes, Wenqu Eye approvals queue, read-only impersonation with audit log.</div></div>
+    </div>
+  </div>
+
+  <!-- Core Flows -->
+  <div class="section">
+    <div class="section-label">Core flows</div>
+    <div class="flows">
+      <div class="flow">
+        <div class="flow-title">🎙️ Voice shopping loop</div>
+        <div class="flow-steps">
+          <span class="step" style="background:rgba(96,165,250,0.1);color:#60a5fa">Customer speaks</span><span class="arrow-sep">→</span>
+          <span class="step" style="background:rgba(192,132,252,0.1);color:#c084fc">Web Speech API transcribes</span><span class="arrow-sep">→</span>
+          <span class="step" style="background:rgba(192,132,252,0.1);color:#c084fc">WS bridge → Gemini Live</span><span class="arrow-sep">→</span>
+          <span class="step" style="background:rgba(45,212,191,0.1);color:#2dd4bf">Tool engine → pgvector</span><span class="arrow-sep">→</span>
+          <span class="step" style="background:rgba(45,212,191,0.1);color:#2dd4bf">SSE streams product cards</span><span class="arrow-sep">→</span>
+          <span class="step" style="background:rgba(96,165,250,0.1);color:#60a5fa">Gemini speaks results</span>
+        </div>
+      </div>
+      <div class="flow">
+        <div class="flow-title">💳 Voice checkout flow</div>
+        <div class="flow-steps">
+          <span class="step" style="background:rgba(96,165,250,0.1);color:#60a5fa">"I want to checkout"</span><span class="arrow-sep">→</span>
+          <span class="step" style="background:rgba(192,132,252,0.1);color:#c084fc">M-PESA card slides up</span><span class="arrow-sep">→</span>
+          <span class="step" style="background:rgba(251,191,36,0.1);color:#fbbf24">Paystack STK push</span><span class="arrow-sep">→</span>
+          <span class="step" style="background:rgba(52,211,153,0.1);color:#34d399">Payment confirmed</span><span class="arrow-sep">→</span>
+          <span class="step" style="background:rgba(52,211,153,0.1);color:#34d399">WhatsApp notification</span><span class="arrow-sep">→</span>
+          <span class="step" style="background:rgba(96,165,250,0.1);color:#60a5fa">Gemini: "Thank you!"</span>
+        </div>
+      </div>
+      <div class="flow">
+        <div class="flow-title">👁️ Wenqu Eye vision flow</div>
+        <div class="flow-steps">
+          <span class="step" style="background:rgba(96,165,250,0.1);color:#60a5fa">Customer taps camera</span><span class="arrow-sep">→</span>
+          <span class="step" style="background:rgba(192,132,252,0.1);color:#c084fc">Consent · capture taken</span><span class="arrow-sep">→</span>
+          <span class="step" style="background:rgba(192,132,252,0.1);color:#c084fc">Base64 → Gemini Vision</span><span class="arrow-sep">→</span>
+          <span class="step" style="background:rgba(45,212,191,0.1);color:#2dd4bf">Analysis → searchProducts</span><span class="arrow-sep">→</span>
+          <span class="step" style="background:rgba(96,165,250,0.1);color:#60a5fa">Voice speaks result</span>
+        </div>
+      </div>
+      <div class="flow">
+        <div class="flow-title">📦 WhatsApp order notification</div>
+        <div class="flow-steps">
+          <span class="step" style="background:rgba(52,211,153,0.1);color:#34d399">Payment webhook confirmed</span><span class="arrow-sep">→</span>
+          <span class="step" style="background:rgba(251,191,36,0.1);color:#fbbf24">BullMQ job queued</span><span class="arrow-sep">→</span>
+          <span class="step" style="background:rgba(52,211,153,0.1);color:#34d399">WhatsApp API +254 20 2247365</span><span class="arrow-sep">→</span>
+          <span class="step" style="background:rgba(52,211,153,0.1);color:#34d399">Merchant notified</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tech Stack -->
+  <div class="section">
+    <div class="section-label">Technology stack</div>
+    <div class="tech-grid">
+      <div class="tech-item"><div class="tech-name">Gemini 3.1 Flash Live</div><div class="tech-role">Real-time voice agent</div><span class="tag" style="background:rgba(251,191,36,0.1);color:#fbbf24">Google Cloud</span></div>
+      <div class="tech-item"><div class="tech-name">Gemini 2.5 Flash</div><div class="tech-role">Vision · classification</div><span class="tag" style="background:rgba(251,191,36,0.1);color:#fbbf24">Google Cloud</span></div>
+      <div class="tech-item"><div class="tech-name">text-embedding-004</div><div class="tech-role">Product vectorization</div><span class="tag" style="background:rgba(251,191,36,0.1);color:#fbbf24">Google Cloud</span></div>
+      <div class="tech-item"><div class="tech-name">Cloud Run</div><div class="tech-role">Serverless deployment</div><span class="tag" style="background:rgba(251,191,36,0.1);color:#fbbf24">Google Cloud</span></div>
+      <div class="tech-item"><div class="tech-name">Next.js 15</div><div class="tech-role">Frontend · App Router</div><span class="tag" style="background:rgba(96,165,250,0.1);color:#60a5fa">Frontend</span></div>
+      <div class="tech-item"><div class="tech-name">Framer Motion</div><div class="tech-role">Orb · card animations</div><span class="tag" style="background:rgba(96,165,250,0.1);color:#60a5fa">Frontend</span></div>
+      <div class="tech-item"><div class="tech-name">Node.js / Express</div><div class="tech-role">API core</div><span class="tag" style="background:rgba(45,212,191,0.1);color:#2dd4bf">Backend</span></div>
+      <div class="tech-item"><div class="tech-name">PostgreSQL + pgvector</div><div class="tech-role">Data + RAG store</div><span class="tag" style="background:rgba(251,191,36,0.1);color:#fbbf24">Data</span></div>
+      <div class="tech-item"><div class="tech-name">BullMQ + Redis</div><div class="tech-role">Jobs · caching</div><span class="tag" style="background:rgba(251,191,36,0.1);color:#fbbf24">Data</span></div>
+      <div class="tech-item"><div class="tech-name">Paystack</div><div class="tech-role">M-PESA · subaccounts</div><span class="tag" style="background:rgba(52,211,153,0.1);color:#34d399">Payments</span></div>
+      <div class="tech-item"><div class="tech-name">WhatsApp Cloud API</div><div class="tech-role">Order notifications</div><span class="tag" style="background:rgba(52,211,153,0.1);color:#34d399">Comms</span></div>
+      <div class="tech-item"><div class="tech-name">Traefik v3 + Docker</div><div class="tech-role">Reverse proxy · containers</div><span class="tag" style="background:rgba(192,132,252,0.1);color:#c084fc">Infra</span></div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div><span class="live-badge">Live production</span></div>
+    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
+      <span>app.wenqu.store · +254 20 2247365</span>
+      <span>Built by Thruve Studio · Google Cloud AI Hackathon 2025</span>
+    </div>
+  </div>
+
+</div>
+
+<script>
+mermaid.initialize({
+  startOnLoad: true,
+  theme: 'dark',
+  themeVariables: {
+    primaryColor: '#1e1040',
+    primaryTextColor: '#d8b4fe',
+    primaryBorderColor: '#6d28d9',
+    lineColor: '#475569',
+    secondaryColor: '#0f2744',
+    tertiaryColor: '#0f2d24',
+    background: '#080b10',
+    mainBkg: '#0d1117',
+    nodeBorder: '#334155',
+    clusterBkg: '#111820',
+    titleColor: '#e2e8f0',
+    edgeLabelBackground: '#111820',
+    fontFamily: 'Inter, sans-serif',
+    fontSize: '14px'
+  },
+  flowchart: { curve: 'basis', padding: 24, nodeSpacing: 60, rankSpacing: 80 }
+});
+
+const tooltip = document.getElementById('edge-tooltip');
+let currentScale = 1;
+
+// Edge label map — pulled from the diagram source
+const edgeLabels = {
+  'Voice · Browse · Vision': 'Customer → Cloudflare CDN',
+  'Manage store': 'Merchant → Cloudflare CDN',
+  'Audio PCM streaming': 'WS Bridge ↔ Tool Engine',
+  'Image frames': 'WS Bridge ↔ Vision Processor',
+  'Vector similarity search': 'Tool Engine ↔ PostgreSQL + pgvector',
+  'BidiGenerateContent WSS': 'WS Bridge ↔ Gemini Live API',
+  'Base64 image payloads': 'Vision Processor ↔ Gemini Vision',
+  'STK push · subaccounts': 'Order Service ↔ Paystack',
+  'Recurring billing': 'Subscription Layer ↔ Paystack',
+  'Order & payment alerts': 'BullMQ Workers → WhatsApp API',
+  'Transactional emails': 'BullMQ Workers → Brevo',
+  '2FA verification': 'Telegram Bot ↔ BotService',
+};
+
+function attachEdgeGlow(container) {
+  if (!container) return;
+
+  // Wait a tick for mermaid to finish rendering
+  setTimeout(() => {
+    const svg = container.querySelector('svg');
+    if (!svg) return;
+
+    // Make SVG not clip its content
+    svg.style.overflow = 'visible';
+
+    const edgePaths = svg.querySelectorAll('.edgePath path');
+    const edgeLabelsEls = svg.querySelectorAll('.edgeLabel');
+
+    edgePaths.forEach((path, i) => {
+      // Try to find the matching label for this edge
+      let labelText = '';
+      if (edgeLabelsEls[i]) {
+        const span = edgeLabelsEls[i].querySelector('span, p, div');
+        if (span) labelText = span.textContent.trim();
+      }
+
+      const flowDesc = edgeLabels[labelText] || labelText || 'Connection';
+
+      path.style.transition = 'stroke 0.2s, stroke-width 0.2s, filter 0.2s';
+      path.style.cursor = 'pointer';
+
+      path.addEventListener('mouseenter', (e) => {
+        path.style.stroke = '#c084fc';
+        path.style.strokeWidth = '2.5px';
+        path.style.filter = 'drop-shadow(0 0 8px rgba(192,132,252,0.8))';
+
+        if (flowDesc) {
+          tooltip.textContent = flowDesc;
+          tooltip.style.opacity = '1';
+        }
+      });
+
+      path.addEventListener('mousemove', (e) => {
+        tooltip.style.left = (e.clientX + 14) + 'px';
+        tooltip.style.top = (e.clientY - 8) + 'px';
+      });
+
+      path.addEventListener('mouseleave', () => {
+        path.style.stroke = '';
+        path.style.strokeWidth = '';
+        path.style.filter = '';
+        tooltip.style.opacity = '0';
+      });
+    });
+  }, 600);
+}
+
+// Attach glow to inline diagram after render
+document.addEventListener('DOMContentLoaded', () => {
+  setTimeout(() => {
+    attachEdgeGlow(document.getElementById('inline-diagram'));
+  }, 800);
+});
+
+// Fullscreen
+function openFullscreen() {
+  const overlay = document.getElementById('fullscreen-overlay');
+  const target = document.getElementById('fullscreen-diagram');
+  const source = document.getElementById('inline-diagram');
+
+  overlay.classList.add('open');
+  document.body.style.overflow = 'hidden';
+  currentScale = 1;
+  updateZoomLabel();
+
+  // Clone the rendered SVG into fullscreen container
+  const svg = source.querySelector('svg');
+  if (svg) {
+    target.innerHTML = '';
+    const clone = svg.cloneNode(true);
+    clone.style.width = '100%';
+    clone.style.height = 'auto';
+    clone.style.minWidth = '900px';
+    clone.removeAttribute('width');
+    clone.removeAttribute('height');
+    target.appendChild(clone);
+    attachEdgeGlow(target);
+  }
+}
+
+function closeFullscreen() {
+  document.getElementById('fullscreen-overlay').classList.remove('open');
+  document.body.style.overflow = '';
+}
+
+function zoom(delta) {
+  currentScale = Math.min(2.5, Math.max(0.4, currentScale + delta));
+  applyZoom();
+}
+
+function resetZoom() {
+  currentScale = 1;
+  applyZoom();
+}
+
+function applyZoom() {
+  const target = document.getElementById('fullscreen-diagram');
+  target.style.transform = `scale(${currentScale})`;
+  target.style.transformOrigin = 'top center';
+  updateZoomLabel();
+}
+
+function updateZoomLabel() {
+  document.getElementById('zoom-label').textContent = Math.round(currentScale * 100) + '%';
+}
+
+// Close on Escape
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeFullscreen();
+});
+</script>
+</body>
+</html>
